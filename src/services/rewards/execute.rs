@@ -30,8 +30,10 @@ use crate::{
         spotify::rewards as spotify,
         twitch::requests::get_user_by_login,
     },
-    twitch,
-    twitch::requests::{get_chat_settings, timeout_user, update_chat_settings},
+    twitch::{
+        self,
+        requests::{get_chat_settings, timeout_user, update_chat_settings},
+    },
     RedisPool, TimeoutActor,
 };
 use config::CONFIG;
@@ -282,7 +284,7 @@ pub async fn spotify_skip(redemption: Redemption, db: PgPool) -> AnyResult<()> {
     let (broadcaster_id, user) = get_reply_data(&redemption);
     let res = spotify::skip_track(
         redemption.broadcaster_user_id.as_ref(),
-        false,
+        spotify::VerifyRole::Reward,
         &db,
     )
     .await;

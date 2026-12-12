@@ -158,10 +158,25 @@ export interface LogEntry {
   content: string;
 }
 
+export interface SpotifyQueueRoles {
+  moderators: boolean;
+  vips: boolean;
+  subscribers: boolean;
+  non_subscribers: boolean;
+}
+
+export interface SpotifyQueueSettings {
+  roles: SpotifyQueueRoles;
+  allow_explicit: boolean;
+  user_cooldown_secs: number;
+  channel_cooldown_secs: number;
+}
+
 export interface SpotifySettings {
   only_while_live: boolean;
   allow_commands: boolean;
   allow_song_alias: boolean;
+  queue_settings: SpotifyQueueSettings;
 }
 
 export interface Connections {

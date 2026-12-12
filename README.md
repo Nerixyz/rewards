@@ -60,6 +60,7 @@ Users can rename emotes on 7TV by specifying `as=<name>`.
 - `::about`, `::rewardmore`, `::who`, `::bot` Display details about the bot.
 - `::(sp)otify (i)nfo` (or `!song` if enabled) Display the current song.
 - `::(sp)otify (s)kip` Skip the current song (requires broadcaster or editor rights).
+- `::(sp)otify (q)ueue <track/url>` Queue a song (requires broadcaster, editor, or configured chat roles).
 
 **Admin only**
 
