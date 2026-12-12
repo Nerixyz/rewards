@@ -36,7 +36,7 @@
             </div>
             <div class="mx-1 my-3 text-white flex flex-col gap-2">
               <h4 class="font-serif text-xl mb-1 border-b border-white border-opacity-30">Queue Command</h4>
-              <p class="text-sm text-gray-300">
+              <p class="text-sm text-gray-800">
                 Choose which chat roles can run
                 <code class="font-mono text-[90%] bg-gray-250 rounded-sm px-1.5 py-0.5">::spotify queue</code>.
                 Broadcasters and editors are always allowed when commands are enabled.
@@ -108,9 +108,9 @@
                   Skips the current song. Available to the broadcaster and editors.
                 </li>
                 <li>
-                  <code class="font-mono text-wrap text-[90%] bg-gray-250 rounded-sm px-2 py-1">
-                    ::spotify queue &lt;track/url&gt;
-                  </code>
+                  <code class="font-mono text-wrap text-[90%] bg-gray-250 rounded-sm px-2 py-1"
+                    >::spotify queue &lt;track/url&gt;</code
+                  >
                   Queues a song. Available to broadcaster, editors, and selected chat roles (requires stream to be
                   live).
                 </li>
