@@ -24,10 +24,10 @@ pub async fn get_spotify_token(
 
 pub async fn skip_track(
     user_id: &str,
-    is_command: bool,
+    role: VerifyRole,
     pool: &PgPool,
 ) -> AnyResult<String> {
-    let token = get_token_and_verify(user_id, is_command, pool).await?;
+    let token = get_token_and_verify(user_id, role, pool).await?;
     let player = get_playing_player(&token).await?;
 
     requests::skip_next(&token).await.map_err(|e| {
@@ -41,23 +41,27 @@ pub async fn skip_track(
         .unwrap_or_else(|| "?".to_string()))
 }
 
+pub async fn queue_track_with_token(
+    token: &str,
+    track: TrackObject,
+) -> AnyResult<String> {
+    get_playing_player(token).await?;
+
+    requests::queue_item(&track.uri, token).await.map_err(|e| {
+        log::warn!("Could not queue: {}", e);
+        AnyError::msg(format!("Couldn't queue - {}", e))
+    })?;
+
+    Ok(track.to_string())
+}
+
 pub async fn queue_track(
     user_id: &str,
     track: TrackObject,
     pool: &PgPool,
 ) -> AnyResult<String> {
-    let token = get_token_and_verify(user_id, false, pool).await?;
-
-    get_playing_player(&token).await?;
-
-    requests::queue_item(&track.uri, &token)
-        .await
-        .map_err(|e| {
-            log::warn!("Could not queue: {}", e);
-            AnyError::msg(format!("Couldn't queue - {}", e))
-        })?;
-
-    Ok(track.to_string())
+    let token = get_token_and_verify(user_id, VerifyRole::Reward, pool).await?;
+    queue_track_with_token(&token, track).await
 }
 
 pub async fn play_track(
@@ -65,7 +69,7 @@ pub async fn play_track(
     track: TrackObject,
     pool: &PgPool,
 ) -> AnyResult<String> {
-    let token = get_token_and_verify(user_id, false, pool).await?;
+    let token = get_token_and_verify(user_id, VerifyRole::Reward, pool).await?;
 
     get_playing_player(&token).await?;
 
@@ -79,15 +83,13 @@ pub async fn play_track(
     Ok(track.to_string())
 }
 
-pub async fn get_track_uri_from_input(
+pub async fn get_track_uri_from_input_with_token(
     input: &str,
-    broadcaster_id: &str,
+    token: &str,
     options: &SpotifyPlayOptions,
-    pool: &PgPool,
 ) -> AnyResult<TrackObject> {
-    let token = get_spotify_token(broadcaster_id, pool).await?;
     if let Some(id) = extract_spotify_id(input) {
-        let track = requests::get_track(id, &token)
+        let track = requests::get_track(id, token)
             .await
             .map_err(|_| AnyError::msg("Could not find your track"))?;
 
@@ -96,7 +98,7 @@ pub async fn get_track_uri_from_input(
         }
         Ok(track)
     } else {
-        let tracks = requests::search_track(input, &token).await?;
+        let tracks = requests::search_track(input, token).await?;
         tracks
             .tracks
             .and_then(|tracks| {
@@ -108,6 +110,17 @@ pub async fn get_track_uri_from_input(
             .ok_or_else(|| AnyError::msg("No track found"))
     }
 }
+
+pub async fn get_track_uri_from_input(
+    input: &str,
+    broadcaster_id: &str,
+    options: &SpotifyPlayOptions,
+    pool: &PgPool,
+) -> AnyResult<TrackObject> {
+    let token = get_spotify_token(broadcaster_id, pool).await?;
+    get_track_uri_from_input_with_token(input, &token, options).await
+}
+
 fn extract_spotify_id(str: &str) -> Option<&str> {
     lazy_static! {
         static ref SPOTIFY_REGEX: Regex =
@@ -129,9 +142,15 @@ pub async fn get_playing_player(token: &str) -> AnyResult<PlayerResponse> {
     Ok(player)
 }
 
+pub enum VerifyRole {
+    ReadCommand,
+    ModifyCommand { is_privileged: bool },
+    Reward,
+}
+
 pub async fn get_token_and_verify(
     user_id: &str,
-    is_command: bool,
+    role: VerifyRole,
     pool: &PgPool,
 ) -> AnyResult<String> {
     // TODO: for now, every user has only_while_live set to true, so the token is always needed.
@@ -144,13 +163,23 @@ pub async fn get_token_and_verify(
     let data = data.ok_or_else(|| AnyError::msg("No spotify connection"))?;
     let user_token = user.into();
 
-    if !data.allow_commands && is_command {
+    if !data.allow_commands
+        && matches!(
+            role,
+            VerifyRole::ReadCommand | VerifyRole::ModifyCommand { .. }
+        )
+    {
         bail!("Spotify commands are not allowed");
     }
 
-    if data.only_while_live
-        && !is_user_live::<UserToken>(user_id, &user_token).await?
-    {
+    // Any unprivileged command that modifies the state requires the broadcaster to be live.
+    let needs_live = matches!(
+        role,
+        VerifyRole::ModifyCommand {
+            is_privileged: false
+        }
+    ) || data.only_while_live;
+    if needs_live && !is_user_live::<UserToken>(user_id, &user_token).await? {
         return Err(AnyError::msg("The broadcaster isn't live"));
     }
 

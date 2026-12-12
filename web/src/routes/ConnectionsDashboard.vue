@@ -34,6 +34,65 @@
                 @update:model-value="sendSpotifySettings"
               />
             </div>
+            <div class="mx-1 my-3 text-white flex flex-col gap-2">
+              <h4 class="font-serif text-xl mb-1 border-b border-white border-opacity-30">Queue Command</h4>
+              <p class="text-sm text-gray-300">
+                Choose which chat roles can run
+                <code class="font-mono text-[90%] bg-gray-250 rounded-sm px-1.5 py-0.5">::spotify queue</code>.
+                Broadcasters and editors are always allowed when commands are enabled.
+              </p>
+              <CSwitch
+                v-model="state.value.spotify.queue_settings.roles.moderators"
+                :disabled="!state.value.spotify.allow_commands"
+                label="Moderators"
+                @update:model-value="sendSpotifySettings"
+              />
+              <CSwitch
+                v-model="state.value.spotify.queue_settings.roles.vips"
+                :disabled="!state.value.spotify.allow_commands"
+                label="VIPs"
+                @update:model-value="sendSpotifySettings"
+              />
+              <CSwitch
+                v-model="state.value.spotify.queue_settings.roles.subscribers"
+                :disabled="!state.value.spotify.allow_commands"
+                label="Subscribers"
+                @update:model-value="sendSpotifySettings"
+              />
+              <CSwitch
+                v-model="state.value.spotify.queue_settings.roles.non_subscribers"
+                :disabled="!state.value.spotify.allow_commands"
+                label="Non-subscribers"
+                @update:model-value="sendSpotifySettings"
+              />
+              <CSwitch
+                v-model="state.value.spotify.queue_settings.allow_explicit"
+                :disabled="!state.value.spotify.allow_commands"
+                label="Allow explicit tracks"
+                @update:model-value="sendSpotifySettings"
+              />
+              <div class="grid grid-cols-2 gap-2 mt-1">
+                <NumberField
+                  v-model="state.value.spotify.queue_settings.user_cooldown_secs"
+                  :disabled="!state.value.spotify.allow_commands"
+                  label="User cooldown (s)"
+                  :min="0"
+                  :max="86400"
+                  @update:model-value="sendSpotifySettingsDebounced"
+                />
+                <NumberField
+                  v-model="state.value.spotify.queue_settings.channel_cooldown_secs"
+                  :disabled="!state.value.spotify.allow_commands"
+                  label="Channel cooldown (s)"
+                  :min="0"
+                  :max="86400"
+                  @update:model-value="sendSpotifySettingsDebounced"
+                />
+              </div>
+              <span v-if="saveError" class="text-sm text-red font-mono break-words">
+                Failed to save settings: {{ saveError }}
+              </span>
+            </div>
             <div class="mx-1 my-3 text-white flex flex-col flex-shrink gap-2">
               <h4 class="font-serif text-xl mb-1 border-b border-white border-opacity-30">Commands</h4>
               <ul>
@@ -47,6 +106,13 @@
                 <li>
                   <code class="font-mono text-wrap text-[90%] bg-gray-250 rounded-sm px-2 py-1">::spotify skip</code>
                   Skips the current song. Available to the broadcaster and editors.
+                </li>
+                <li>
+                  <code class="font-mono text-wrap text-[90%] bg-gray-250 rounded-sm px-2 py-1">
+                    ::spotify queue &lt;track/url&gt;
+                  </code>
+                  Queues a song. Available to broadcaster, editors, and selected chat roles (requires stream to be
+                  live).
                 </li>
               </ul>
             </div>
@@ -62,7 +128,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import CLoader from '../components/core/CLoader.vue';
 import CButton from '../components/core/CButton.vue';
 import SpotifyIcon from '../components/icons/SpotifyIcon.vue';
@@ -72,11 +138,14 @@ import { Connections } from '../api/types';
 import Heading from '../components/core/Heading.vue';
 import OutlinedButton from '../components/core/OutlinedButton.vue';
 import CSwitch from '../components/core/CSwitch.vue';
+import NumberField from '../components/core/NumberField.vue';
 import MainLayout from '../components/MainLayout.vue';
 
 const api = useApi();
 const { state } = asyncState<Connections>({ spotify: undefined });
+const saveError = ref<Error | null>(null);
 const { state: spotifyUrl } = asyncState<string | null>(null);
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
 watch(
   () => state.value,
@@ -95,17 +164,41 @@ onMounted(() => {
   }, state);
 });
 
+onBeforeUnmount(() => {
+  if (saveTimer !== undefined) {
+    clearTimeout(saveTimer);
+  }
+});
+
 const revokeSpotifyAuth = () =>
   tryAsync(async state => {
     await api.removeConnection('spotify');
     state.value = await api.getConnections();
   }, state);
 
-const sendSpotifySettings = () => {
-  tryAsync(async state => {
-    if (state.value.spotify) {
-      await api.updateSpotifySettings(state.value.spotify);
-    }
-  }, state);
+const sendSpotifySettings = async () => {
+  if (saveTimer !== undefined) {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+  }
+  if (!state.value.spotify) {
+    return;
+  }
+  try {
+    saveError.value = null;
+    await api.updateSpotifySettings(state.value.spotify);
+  } catch (e) {
+    saveError.value = e instanceof Error ? e : new Error('unknown error');
+  }
+};
+
+const sendSpotifySettingsDebounced = () => {
+  if (saveTimer !== undefined) {
+    clearTimeout(saveTimer);
+  }
+  saveTimer = setTimeout(() => {
+    saveTimer = undefined;
+    sendSpotifySettings();
+  }, 400);
 };
 </script>

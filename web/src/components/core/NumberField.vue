@@ -3,6 +3,7 @@
     <input
       :value="modelValue"
       :disabled="disabled"
+      :class="disabled ? 'opacity-50 cursor-not-allowed' : ''"
       class="bg-transparent w-full h-full px-3 py-2 border-none mt-2 outline-none"
       type="number"
       :min="min"
@@ -50,7 +51,9 @@ const onBlur = () => {
   isFocused.value = false;
 };
 
-const isOccupied = computed(() => !!(isFocused.value || modelValue.value));
+const isOccupied = computed(
+  () => isFocused.value || (modelValue.value !== undefined && !Number.isNaN(modelValue.value)),
+);
 </script>
 <style scoped>
 input:not(:invalid) + .on-invalid-warn {
