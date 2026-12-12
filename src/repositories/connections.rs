@@ -1,10 +1,14 @@
-use crate::services::{
-    jwt::{decode_jwt, JwtClaims},
-    spotify::{
-        auth::{get_auth_url, SpotifyAuthResponse},
-        requests::get_token,
+use crate::{
+    actors::irc::{IrcActor, SetSongAliasMessage},
+    services::{
+        jwt::{decode_jwt, JwtClaims},
+        spotify::{
+            auth::{get_auth_url, SpotifyAuthResponse},
+            requests::get_token,
+        },
     },
 };
+use actix::Addr;
 use actix_web::{
     cookie::CookieBuilder,
     delete, get, patch,
@@ -102,8 +106,13 @@ async fn update_spotify_data(
     claims: JwtClaims,
     data: web::Json<SpotifySettings>,
     pool: web::Data<PgPool>,
+    irc: web::Data<Addr<IrcActor>>,
 ) -> Result<HttpResponse> {
     data.0.save(claims.user_id(), &pool).await?;
+    irc.do_send(SetSongAliasMessage {
+        channel_id: claims.user_id().to_string(),
+        enabled: data.0.song_alias_active(),
+    });
 
     Ok(HttpResponse::NoContent().finish())
 }
@@ -112,8 +121,13 @@ async fn update_spotify_data(
 async fn remove_spotify_data(
     claims: JwtClaims,
     pool: web::Data<PgPool>,
+    irc: web::Data<Addr<IrcActor>>,
 ) -> Result<HttpResponse> {
     SpotifyData::remove_for_id(claims.user_id(), &pool).await?;
+    irc.do_send(SetSongAliasMessage {
+        channel_id: claims.user_id().to_string(),
+        enabled: false,
+    });
 
     Ok(HttpResponse::NoContent().finish())
 }

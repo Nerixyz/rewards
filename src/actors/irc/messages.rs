@@ -16,3 +16,10 @@ pub struct PartMessage(pub String);
 #[derive(Message)]
 #[rtype(result = "()")]
 pub struct JoinAllMessage(pub Vec<String>);
+
+#[derive(Message)]
+#[rtype(result = "()")]
+pub struct SetSongAliasMessage {
+    pub channel_id: String,
+    pub enabled: bool,
+}

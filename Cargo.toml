@@ -43,9 +43,6 @@ twitch_api = { git = "https://github.com/twitch-rs/twitch_api.git", features = [
     "unsupported",
     "typed-builder",
 ], default-features = false }
-twitch-pubsub = { git = "https://github.com/Nerixyz/twitch-pubsub-rs", features = [
-    "unsupported",
-], default-features = false }
 
 tokio = { version = "1", features = ["rt", "time", "sync"] }
 tokio-stream = "0.1"
