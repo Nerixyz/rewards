@@ -161,6 +161,7 @@ export interface LogEntry {
 export interface SpotifySettings {
   only_while_live: boolean;
   allow_commands: boolean;
+  allow_song_alias: boolean;
 }
 
 export interface Connections {

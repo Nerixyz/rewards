@@ -1,4 +1,7 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use actix::{
     Actor, ActorFutureExt, Addr, AsyncContext, Context, ContextFutureSpawner,
@@ -36,6 +39,8 @@ pub struct IrcActor {
 
     last_messages: HashMap<String, String>,
 
+    song_alias_channels: HashSet<String>,
+
     timeout_handler: Addr<TimeoutActor>,
 }
 
@@ -43,6 +48,7 @@ impl IrcActor {
     pub fn new(
         executor: Recipient<ExecuteCommandMessage>,
         timeout_handler: Addr<TimeoutActor>,
+        song_alias_channels: HashSet<String>,
     ) -> Self {
         let config = ClientConfig {
             metrics_config: MetricsConfig::default(),
@@ -63,6 +69,7 @@ impl IrcActor {
 
             executor,
             last_messages: HashMap::new(),
+            song_alias_channels,
 
             timeout_handler,
         }
@@ -150,6 +157,22 @@ impl Handler<JoinAllMessage> for IrcActor {
     }
 }
 
+impl Handler<SetSongAliasMessage> for IrcActor {
+    type Result = ();
+
+    fn handle(
+        &mut self,
+        msg: SetSongAliasMessage,
+        _ctx: &mut Self::Context,
+    ) -> Self::Result {
+        if msg.enabled {
+            self.song_alias_channels.insert(msg.channel_id);
+        } else {
+            self.song_alias_channels.remove(&msg.channel_id);
+        }
+    }
+}
+
 impl Handler<ChatMessage> for IrcActor {
     type Result = ();
 
@@ -158,15 +181,22 @@ impl Handler<ChatMessage> for IrcActor {
         msg: ChatMessage,
         ctx: &mut Self::Context,
     ) -> Self::Result {
-        if !msg.0.message_text.starts_with(&CONFIG.bot.prefix)
-            || msg.0.message_text.len() < CONFIG.bot.prefix.len()
+        let parsed = if let Some(rest) =
+            msg.0.message_text.strip_prefix(&CONFIG.bot.prefix)
         {
-            return;
+            let (command, args) = opt_next_space(rest.trim());
+            try_parse_command(command, args)
+        } else {
+            None
         }
-        let (command, args) = opt_next_space(
-            msg.0.message_text[CONFIG.bot.prefix.len()..].trim(),
-        );
-        match try_parse_command(command, args) {
+        .or_else(|| {
+            (self.song_alias_channels.contains(&msg.0.channel_id)
+                && is_song_alias(&msg.0.message_text))
+            .then(|| try_parse_command("spotify", Some("info")))
+            .flatten()
+        });
+
+        match parsed {
             Some(Ok(ex)) => {
                 self.executor
                     .send(ExecuteCommandMessage {
@@ -197,5 +227,27 @@ impl Handler<ChatMessage> for IrcActor {
             }
             None => (),
         }
+    }
+}
+
+fn is_song_alias(text: &str) -> bool {
+    opt_next_space(text).0.eq_ignore_ascii_case("!song")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_song_alias;
+
+    #[test]
+    fn matches_song_alias() {
+        assert!(is_song_alias("!song"));
+        assert!(is_song_alias("!SONG"));
+        assert!(is_song_alias("!Song @someone"));
+        assert!(is_song_alias("!song \u{E0000}"));
+
+        assert!(!is_song_alias("!songlist"));
+        assert!(!is_song_alias("!songs"));
+        assert!(!is_song_alias("hey !song"));
+        assert!(!is_song_alias(""));
     }
 }

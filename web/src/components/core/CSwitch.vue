@@ -1,11 +1,14 @@
 <template>
   <SwitchGroup>
-    <div class="flex items-center cursor-pointer">
-      <SwitchLabel class="mr-4 select-none flex-grow cursor-pointer">{{ label }}</SwitchLabel>
+    <div :class="['flex items-center', disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer']">
+      <SwitchLabel :class="['mr-4 select-none flex-grow', disabled ? 'cursor-not-allowed' : 'cursor-pointer']">
+        {{ label }}
+      </SwitchLabel>
       <Switch
         :model-value="modelValue"
-        :class="modelValue ? 'bg-red' : 'bg-gray-500'"
-        class="relative inline-flex flex-shrink-0 h-6 w-10 border-2 border-transparent rounded-full cursor-pointer transition-colors ease-in-out duration-200 focus:outline-none"
+        :disabled="disabled"
+        :class="[modelValue ? 'bg-red' : 'bg-gray-500', disabled ? 'cursor-not-allowed' : 'cursor-pointer']"
+        class="relative inline-flex flex-shrink-0 h-6 w-10 border-2 border-transparent rounded-full transition-colors ease-in-out duration-200 focus:outline-none"
         @update:model-value="setValue"
       >
         <span
@@ -21,7 +24,7 @@
 <script setup lang="ts">
 import { Switch, SwitchLabel, SwitchGroup } from '@headlessui/vue';
 
-defineProps<{ label: string }>();
+defineProps<{ label: string; disabled?: boolean }>();
 const [modelValue] = defineModel<boolean>({ required: true });
 const setValue = (v: boolean) => {
   modelValue.value = v;

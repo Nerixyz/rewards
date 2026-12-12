@@ -27,12 +27,21 @@
                 label="Allow chat commands (respects live setting)"
                 @update:model-value="sendSpotifySettings"
               />
+              <CSwitch
+                v-model="state.value.spotify.allow_song_alias"
+                :disabled="!state.value.spotify.allow_commands"
+                label="Allow !song as alias for ::spotify info"
+                @update:model-value="sendSpotifySettings"
+              />
             </div>
             <div class="mx-1 my-3 text-white flex flex-col flex-shrink gap-2">
               <h4 class="font-serif text-xl mb-1 border-b border-white border-opacity-30">Commands</h4>
               <ul>
                 <li>
                   <code class="font-mono text-wrap text-[90%] bg-gray-250 rounded-sm px-2 py-1">::spotify info</code>
+                  <template v-if="state.value.spotify.allow_commands && state.value.spotify.allow_song_alias">
+                    / <code class="font-mono text-wrap text-[90%] bg-gray-250 rounded-sm px-2 py-1">!song</code>
+                  </template>
                   Replies with the current song and queue length. Available to any user.
                 </li>
                 <li>
